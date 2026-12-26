@@ -23,8 +23,9 @@ namespace MyClinicOnline.Controllers
         // ── DASHBOARD ────────────────────────────────────────────────────────
         public async Task<IActionResult> Dashboard()
         {
-            var now = DateTime.Now;
+            var now = LocalClock.Now;
             var monthStart = new DateTime(now.Year, now.Month, 1);
+            var monthEnd = monthStart.AddMonths(1);
 
             ViewBag.TotalPatients = await _context.Users.CountAsync(u => !u.IsAdmin);
             ViewBag.TotalDoctors = await _context.Doctors.CountAsync();
@@ -33,7 +34,7 @@ namespace MyClinicOnline.Controllers
             ViewBag.TotalAppointments = await _context.Appointments.CountAsync();
             ViewBag.AppointmentsThisMonth = await _context.Appointments
                 .Include(a => a.TimeSlot)
-                .CountAsync(a => a.TimeSlot.StartTime >= monthStart);
+                .CountAsync(a => a.TimeSlot.StartTime >= monthStart && a.TimeSlot.StartTime < monthEnd);
             ViewBag.OnlineAppointments = await _context.Appointments
                 .CountAsync(a => a.ConsultationType == ConsultationType.Online);
             ViewBag.InPersonAppointments = await _context.Appointments
@@ -41,6 +42,7 @@ namespace MyClinicOnline.Controllers
 
             // Recent 5 registrations
             ViewBag.RecentDoctors = await _context.Doctors
+                .Include(d => d.City)
                 .OrderByDescending(d => d.Id)
                 .Take(5)
                 .ToListAsync();
@@ -162,8 +164,14 @@ namespace MyClinicOnline.Controllers
         [HttpPost]
         public async Task<IActionResult> DeletePatient(int patientId)
         {
-            var user = await _context.Users.FindAsync(patientId);
-            if (user == null) return NotFound();
+            var user = await _context.Users
+                .Include(u => u.Appointments).ThenInclude(a => a.TimeSlot)
+                .FirstOrDefaultAsync(u => u.Id == patientId);
+            if (user == null || user.IsAdmin) return NotFound();
+
+            // Free the patient's hours, otherwise they stay booked forever
+            foreach (var appointment in user.Appointments)
+                appointment.TimeSlot.IsBooked = false;
 
             _context.Users.Remove(user);
             await _context.SaveChangesAsync();
@@ -209,7 +217,11 @@ namespace MyClinicOnline.Controllers
         public async Task<IActionResult> DeleteSpecialty(int specialtyId)
         {
             var specialty = await _context.Specialties.FindAsync(specialtyId);
-            if (specialty != null)
+            if (specialty != null && await _context.DoctorSpecialties.AnyAsync(ds => ds.SpecialtyId == specialtyId))
+            {
+                TempData["Error"] = $"'{specialty.Name}' is used by doctors and cannot be deleted.";
+            }
+            else if (specialty != null)
             {
                 _context.Specialties.Remove(specialty);
                 await _context.SaveChangesAsync();
@@ -242,7 +254,12 @@ namespace MyClinicOnline.Controllers
         public async Task<IActionResult> DeleteCity(int cityId)
         {
             var city = await _context.Cities.FindAsync(cityId);
-            if (city != null)
+            if (city != null && await _context.Doctors.AnyAsync(d => d.CityId == cityId))
+            {
+                // Deleting a city would delete its doctors as well
+                TempData["Error"] = $"'{city.Name}' has doctors and cannot be deleted.";
+            }
+            else if (city != null)
             {
                 _context.Cities.Remove(city);
                 await _context.SaveChangesAsync();

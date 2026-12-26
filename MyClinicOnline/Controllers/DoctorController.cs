@@ -17,7 +17,7 @@ namespace MyClinicOnline.Controllers
             _context = context;
             _emailService = emailService;
         }
-        public async Task<IActionResult> Search(string specialty)
+        public async Task<IActionResult> Search(string specialty, string? city)
         {
             if (string.IsNullOrWhiteSpace(specialty))
             {
@@ -25,11 +25,16 @@ namespace MyClinicOnline.Controllers
                 return View(new List<Models.Doctor>());
             }
 
+            specialty = specialty.Trim();
+            city = city?.Trim();
+
             var doctors = await _context.Doctors
+                .Include(d => d.City)
                 .Include(d => d.Specialties)
                 .ThenInclude(ds => ds.Specialty)
                 .Where(d => d.Specialties.Any(ds => ds.Specialty.Name.Contains(specialty)))
-                .Where(d => d.IsApproved)  // ← ADD THIS LINE
+                .Where(d => string.IsNullOrEmpty(city) || d.City!.Name.Contains(city))
+                .Where(d => d.IsApproved)
                 .ToListAsync();
 
             ViewBag.Specialty = specialty;

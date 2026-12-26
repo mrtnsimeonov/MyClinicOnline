@@ -5,7 +5,7 @@
 <div class="container-fluid py-4 px-4">
     <div class="mb-4">
         <h2 class="fw-bold mb-0">Admin Dashboard</h2>
-        <p class="text-muted">System overview — @DateTime.Now.ToString("dd MMMM yyyy")</p>
+        <p class="text-muted">System overview — @MyClinicOnline.Services.LocalClock.Now.ToString("dd MMMM yyyy")</p>
     </div>
 
     @if (TempData["Success"] != null)

@@ -128,12 +128,18 @@ Your account is currently under review. You will receive a confirmation email on
         }
 
         [HttpGet]
-        public IActionResult Login() => View();
+        public IActionResult Login(string? returnUrl = null)
+        {
+            ViewBag.ReturnUrl = returnUrl;
+            return View();
+        }
 
         [HttpPost]
         [EnableRateLimiting("login")]
-        public async Task<IActionResult> Login(string email, string password)
+        public async Task<IActionResult> Login(string email, string password, string? returnUrl = null)
         {
+            ViewBag.ReturnUrl = returnUrl;
+
             // 1. Check users (patients + admin)
             var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
             if (user != null)
@@ -159,7 +165,7 @@ Your account is currently under review. You will receive a confirmation email on
 
                     string initials = $"{user.FirstName[0]}{user.LastName[0]}".ToUpper();
                     await SignInUser(user.Email, initials, "Patient", user.Id);
-                    return RedirectToAction("Index", "Home");
+                    return RedirectAfterLogin(returnUrl);
                 }
 
                 user.FailedLoginAttempts++;
@@ -200,7 +206,7 @@ Your account is currently under review. You will receive a confirmation email on
                     var names = doctor.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                     string initials = names.Length > 1 ? $"{names[0][0]}{names[1][0]}" : $"{names[0][0]}";
                     await SignInUser(doctor.Email, initials.ToUpper(), "Doctor", doctor.Id);
-                    return RedirectToAction("Index", "Home");
+                    return RedirectAfterLogin(returnUrl);
                 }
 
                 doctor.FailedLoginAttempts++;
@@ -328,6 +334,15 @@ Your account is currently under review. You will receive a confirmation email on
             if (user != null && user.PasswordResetExpiry > DateTime.UtcNow) return true;
             var doctor = await _context.Doctors.FirstOrDefaultAsync(d => d.Email == email && d.PasswordResetToken == token);
             return doctor != null && doctor.PasswordResetExpiry > DateTime.UtcNow;
+        }
+
+        // Continue to the page the user came for (e.g. a meeting link), but never to another site
+        private IActionResult RedirectAfterLogin(string? returnUrl)
+        {
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return LocalRedirect(returnUrl);
+
+            return RedirectToAction("Index", "Home");
         }
 
         private static bool VerifyPassword(string input, string stored)

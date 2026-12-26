@@ -32,96 +32,42 @@ namespace MyClinicOnline.Data
                 context.SaveChanges();
             }
 
-            // Helpers
-            var sofia = context.Cities.First(c => c.Name == "Sofia");
-            var plovdiv = context.Cities.First(c => c.Name == "Plovdiv");
-            var varna = context.Cities.First(c => c.Name == "Varna");
-            var burgas = context.Cities.First(c => c.Name == "Burgas");
-
-            var cardiology = context.Specialties.First(s => s.Name == "Cardiology");
-            var dermatology = context.Specialties.First(s => s.Name == "Dermatology");
-            var pediatrics = context.Specialties.First(s => s.Name == "Pediatrics");
-            var orthopedics = context.Specialties.First(s => s.Name == "Orthopedics");
-            var neurology = context.Specialties.First(s => s.Name == "Neurology");
-
-            // 3) Backfill CityId for existing doctors (if null)
-            var existingWithoutCity = context.Doctors.Where(d => d.CityId == null).ToList();
-            if (existingWithoutCity.Any())
+            // 3) Add the demo doctors only to a database that has no doctors yet.
+            // Doctors, cities or specialties the admin deletes later must not come back or stop the site.
+            if (!context.Doctors.Any())
             {
-                foreach (var d in existingWithoutCity)
-                    d.CityId = sofia.Id; // default city
+                City GetCity(string name) =>
+                    context.Cities.FirstOrDefault(c => c.Name == name) ?? new City { Name = name };
 
-                context.SaveChanges();
-            }
+                Specialty GetSpecialty(string name) =>
+                    context.Specialties.FirstOrDefault(s => s.Name == name) ?? new Specialty { Name = name };
 
-            // 4) Add new doctors only if they don't already exist (by FullName)
-            var toAdd = new List<Doctor>();
-
-            void AddDoctorIfMissing(string fullName, bool worksWithNhif, int cityId)
-            {
-                bool exists = context.Doctors.Any(d => d.FullName == fullName);
-                if (!exists)
+                void AddDemoDoctor(string fullName, bool worksWithNhif, string city, string specialty)
                 {
-                    toAdd.Add(new Doctor
+                    context.Doctors.Add(new Doctor
                     {
                         FullName = fullName,
+                        Email = "",    // demo doctors have no login
+                        Password = "",
                         WorksWithNhif = worksWithNhif,
-                        CityId = cityId
+                        IsApproved = true,
+                        City = GetCity(city),
+                        Specialties = { new DoctorSpecialty { Specialty = GetSpecialty(specialty) } }
                     });
+                    context.SaveChanges();
                 }
+
+                AddDemoDoctor("Dr. Maria Petrova", true, "Sofia", "Cardiology");
+                AddDemoDoctor("Dr. Ivan Dimitrov", false, "Sofia", "Dermatology");
+                AddDemoDoctor("Dr. Georgi Stoyanov", true, "Plovdiv", "Pediatrics");
+                AddDemoDoctor("Dr. Elena Nikolova", true, "Varna", "Orthopedics");
+                AddDemoDoctor("Dr. Petar Kolev", false, "Plovdiv", "Neurology");
+                AddDemoDoctor("Dr. Daniela Hristova", true, "Burgas", "Dermatology");
+                AddDemoDoctor("Dr. Stefan Marinov", false, "Varna", "Cardiology");
+                AddDemoDoctor("Dr. Nikolay Andreev", true, "Sofia", "Neurology");
+                AddDemoDoctor("Dr. Ralitsa Georgieva", true, "Plovdiv", "Pediatrics");
+                AddDemoDoctor("Dr. Hristo Petkov", false, "Burgas", "Orthopedics");
             }
-
-            AddDoctorIfMissing("Dr. Maria Petrova", true, sofia.Id);
-            AddDoctorIfMissing("Dr. Ivan Dimitrov", false, sofia.Id);
-            AddDoctorIfMissing("Dr. Georgi Stoyanov", true, plovdiv.Id);
-            AddDoctorIfMissing("Dr. Elena Nikolova", true, varna.Id);
-            AddDoctorIfMissing("Dr. Petar Kolev", false, plovdiv.Id);
-
-            // extra doctors (make DB bigger)
-            AddDoctorIfMissing("Dr. Daniela Hristova", true, burgas.Id);
-            AddDoctorIfMissing("Dr. Stefan Marinov", false, varna.Id);
-            AddDoctorIfMissing("Dr. Nikolay Andreev", true, sofia.Id);
-            AddDoctorIfMissing("Dr. Ralitsa Georgieva", true, plovdiv.Id);
-            AddDoctorIfMissing("Dr. Hristo Petkov", false, burgas.Id);
-
-            if (toAdd.Any())
-            {
-                context.Doctors.AddRange(toAdd);
-                context.SaveChanges();
-            }
-
-            // 5) Ensure DoctorSpecialties exist (no duplicates)
-            void EnsureDoctorSpecialty(string doctorName, int specialtyId)
-            {
-                var doctor = context.Doctors.FirstOrDefault(d => d.FullName == doctorName);
-                if (doctor == null) return;
-
-                bool linkExists = context.DoctorSpecialties.Any(ds =>
-                    ds.DoctorId == doctor.Id && ds.SpecialtyId == specialtyId);
-
-                if (!linkExists)
-                {
-                    context.DoctorSpecialties.Add(new DoctorSpecialty
-                    {
-                        DoctorId = doctor.Id,
-                        SpecialtyId = specialtyId
-                    });
-                }
-            }
-
-            // existing 5
-            EnsureDoctorSpecialty("Dr. Maria Petrova", cardiology.Id);
-            EnsureDoctorSpecialty("Dr. Ivan Dimitrov", dermatology.Id);
-            EnsureDoctorSpecialty("Dr. Georgi Stoyanov", pediatrics.Id);
-            EnsureDoctorSpecialty("Dr. Elena Nikolova", orthopedics.Id);
-            EnsureDoctorSpecialty("Dr. Petar Kolev", neurology.Id);
-
-            // new ones
-            EnsureDoctorSpecialty("Dr. Daniela Hristova", dermatology.Id);
-            EnsureDoctorSpecialty("Dr. Stefan Marinov", cardiology.Id);
-            EnsureDoctorSpecialty("Dr. Nikolay Andreev", neurology.Id);
-            EnsureDoctorSpecialty("Dr. Ralitsa Georgieva", pediatrics.Id);
-            EnsureDoctorSpecialty("Dr. Hristo Petkov", orthopedics.Id);
 
             // Fix existing admin OR create if missing
             var existingAdmin = context.Users.FirstOrDefault(u => u.Email == "admin@myclinic.com");
@@ -184,7 +130,7 @@ namespace MyClinicOnline.Data
 
             // Migrate any remaining plain-text doctor passwords
             var doctorsWithPlainPasswords = context.Doctors
-                .Where(d => d.Password != null && !d.Password.StartsWith("$2"))
+                .Where(d => d.Password != null && d.Password != "" && !d.Password.StartsWith("$2"))
                 .ToList();
 
             foreach (var d in doctorsWithPlainPasswords)
@@ -192,26 +138,6 @@ namespace MyClinicOnline.Data
 
             if (doctorsWithPlainPasswords.Any())
                 context.SaveChanges();
-
-            // Only auto-approve the pre-seeded doctors by name, not new registrations
-            var seededNames = new[]
-            {
-    "Dr. Maria Petrova", "Dr. Ivan Dimitrov", "Dr. Georgi Stoyanov",
-    "Dr. Elena Nikolova", "Dr. Petar Kolev", "Dr. Daniela Hristova",
-    "Dr. Stefan Marinov", "Dr. Nikolay Andreev", "Dr. Ralitsa Georgieva",
-    "Dr. Hristo Petkov"
-};
-
-            var unapprovedSeeded = context.Doctors
-                .Where(d => !d.IsApproved && seededNames.Contains(d.FullName))
-                .ToList();
-
-            foreach (var d in unapprovedSeeded)
-                d.IsApproved = true;
-
-            context.SaveChanges();
-
-
         }
     }
 }

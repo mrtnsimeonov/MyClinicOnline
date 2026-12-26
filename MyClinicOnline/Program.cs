@@ -21,7 +21,9 @@ builder.Services.AddAuthentication("MyCookieAuth").AddCookie("MyCookieAuth", opt
     options.Cookie.Name = "MyClinicOnlineAuth";
     options.Cookie.HttpOnly = true;
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
-    options.Cookie.SameSite = SameSiteMode.Strict;
+    // Lax, not Strict: otherwise the meeting link in the email opens as logged out.
+    // All POST forms are still protected by the antiforgery token.
+    options.Cookie.SameSite = SameSiteMode.Lax;
     options.LoginPath = "/Account/Login";
 });
 

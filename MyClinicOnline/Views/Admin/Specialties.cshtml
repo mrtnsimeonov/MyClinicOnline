@@ -15,6 +15,10 @@
     {
         <div class="alert alert-success rounded-3">@TempData["Success"]</div>
     }
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger rounded-3">@TempData["Error"]</div>
+    }
 
     <!-- Add form -->
     <div class="card border-0 shadow-sm rounded-4 p-4 mb-4">
@@ -41,7 +45,7 @@
                         <td class="align-middle fw-medium px-4">@s.Name</td>
                         <td class="align-middle">
                             <form asp-action="DeleteSpecialty" method="post"
-                                  onsubmit="return confirm('Delete @s.Name?')">
+                                  data-confirm="Delete @s.Name?" onsubmit="return confirm(this.dataset.confirm)">
                                 <input type="hidden" name="specialtyId" value="@s.Id" />
                                 <button class="btn btn-sm btn-outline-danger rounded-3">
                                     <i class="bi bi-trash"></i>

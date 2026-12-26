@@ -9,7 +9,7 @@
 
         public string Content { get; set; }
         public bool SentByDoctor { get; set; }  // true = doctor, false = patient
-        public DateTime SentAt { get; set; } = DateTime.Now;
+        public DateTime SentAt { get; set; } = MyClinicOnline.Services.LocalClock.Now;
         public bool IsRead { get; set; } = false;
     }
 }

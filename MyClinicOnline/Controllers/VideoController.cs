@@ -70,8 +70,7 @@ namespace MyClinicOnline.Controllers
 
             if (nowUtc < startUtc.AddMinutes(-10))
             {
-                var minutesLeft = (int)(startUtc - nowUtc).TotalMinutes;
-                ViewBag.Error = $"Срещата не е започнала още. Влезте {minutesLeft} минути преди {startLocal:HH:mm}.";
+                ViewBag.Error = $"Срещата е на {startLocal:dd.MM.yyyy} в {startLocal:HH:mm} ч. Можете да влезете от {startLocal.AddMinutes(-10):HH:mm} ч.";
                 return View("EnterCode");
             }
 

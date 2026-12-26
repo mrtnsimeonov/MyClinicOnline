@@ -95,8 +95,8 @@
                                     </a>
                                 }
 
-                                @* Cancel: for any booked slot *@
-                                @if (slot.IsBooked)
+                                @* Cancel: only for upcoming booked slots *@
+                                @if (slot.IsBooked && slot.StartTime > MyClinicOnline.Services.LocalClock.Now)
                                 {
                                     <form asp-action="CancelBooking" method="post">
                                         <input type="hidden" name="slotId" value="@slot.Id" />

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MyClinicOnline.Data;
 using MyClinicOnline.Models;
+using MyClinicOnline.Services;
 
 namespace MyClinicOnline.Controllers
 {
@@ -26,7 +27,7 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.TimeSlot)
                 .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (appointment == null) return NotFound();
+            if (appointment == null || !User.IsParticipantOf(appointment)) return NotFound();
 
             var isDoctor = User.IsInRole("Doctor");
 
@@ -52,6 +53,11 @@ namespace MyClinicOnline.Controllers
         [HttpPost]
         public async Task<IActionResult> Send(int appointmentId, string content)
         {
+            var appointment = await _context.Appointments
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
+
+            if (appointment == null || !User.IsParticipantOf(appointment)) return NotFound();
+
             if (string.IsNullOrWhiteSpace(content))
                 return RedirectToAction("Conversation", new { appointmentId });
 
@@ -62,7 +68,7 @@ namespace MyClinicOnline.Controllers
                 AppointmentId = appointmentId,
                 Content = content.Trim(),
                 SentByDoctor = isDoctor,
-                SentAt = DateTime.Now,
+                SentAt = LocalClock.Now,
                 IsRead = false
             });
 

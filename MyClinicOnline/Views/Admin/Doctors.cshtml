@@ -128,7 +128,7 @@
                             </td>
                             <td class="align-middle">
                                 <form asp-action="DeleteDoctor" method="post"
-                                      onsubmit="return confirm('Delete Dr. @d.FullName? This cannot be undone.')">
+                                      data-confirm="Delete Dr. @d.FullName? This cannot be undone." onsubmit="return confirm(this.dataset.confirm)">
                                     <input type="hidden" name="doctorId" value="@d.Id" />
                                     <button class="btn btn-sm btn-outline-danger rounded-3">
                                         <i class="bi bi-trash"></i>

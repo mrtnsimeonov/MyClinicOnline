@@ -6,6 +6,9 @@ using MyClinicOnline.Models;
 using Microsoft.AspNetCore.Http;
 using System.Security.Claims;
 using MyClinicOnline.Data;
+using MyClinicOnline.Services;
+using Microsoft.Extensions.Configuration;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -19,6 +22,20 @@ namespace MyClinicOnline.Tests
                 new DbContextOptionsBuilder<MyClinicOnlineContext>()
                     .UseInMemoryDatabase(Guid.NewGuid().ToString())
                     .Options);
+
+        // A throwaway key, generated for each test run
+        private static IConfiguration CreateConfiguration()
+        {
+            using var rsa = RSA.Create(2048);
+            return new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["JitsiSettings:AppId"] = "test-app",
+                    ["JitsiSettings:ApiKeyId"] = "test-app/test-key",
+                    ["JitsiSettings:PrivateKey"] = rsa.ExportRSAPrivateKeyPem()
+                })
+                .Build();
+        }
 
         private static VideoController CreateController(MyClinicOnlineContext context, int userId, string role = "Patient")
         {
@@ -43,7 +60,7 @@ namespace MyClinicOnline.Tests
             services.Setup(s => s.GetService(typeof(IUrlHelperFactory))).Returns(urlHelperFactory.Object);
             services.Setup(s => s.GetService(typeof(ITempDataDictionaryFactory))).Returns(tempDataFactory.Object);
 
-            var controller = new VideoController(context);
+            var controller = new VideoController(context, CreateConfiguration());
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -126,7 +143,7 @@ namespace MyClinicOnline.Tests
         public async Task Join_ReturnsError_WhenPatientTriesToJoinOtherAppointment()
         {
             using var context = CreateContext();
-            SeedAppointment(context, DateTime.Now, "VALIDCOD");
+            SeedAppointment(context, LocalClock.Now, "VALIDCOD");
             // Use an ID that doesn't match the appointment's UserId
             var controller = CreateController(context, userId: 9999, role: "Patient");
 
@@ -142,7 +159,7 @@ namespace MyClinicOnline.Tests
         {
             using var context = CreateContext();
             // Appointment starts in 30 min — outside the allowed -10 min window
-            var (_, user, _) = SeedAppointment(context, DateTime.Now.AddMinutes(30), "EARLY001");
+            var (_, user, _) = SeedAppointment(context, LocalClock.Now.AddMinutes(30), "EARLY001");
             var controller = CreateController(context, userId: user.Id, role: "Patient");
 
             var result = await controller.Join("EARLY001");
@@ -157,7 +174,7 @@ namespace MyClinicOnline.Tests
         {
             using var context = CreateContext();
             // Appointment started 90 min ago — past the 60 min post-start window
-            var (_, user, _) = SeedAppointment(context, DateTime.Now.AddMinutes(-90), "EXPIRD01");
+            var (_, user, _) = SeedAppointment(context, LocalClock.Now.AddMinutes(-90), "EXPIRD01");
             var controller = CreateController(context, userId: user.Id, role: "Patient");
 
             var result = await controller.Join("EXPIRD01");
@@ -172,7 +189,7 @@ namespace MyClinicOnline.Tests
         {
             using var context = CreateContext();
             // start = now, well within the -10 min / +60 min window
-            var (_, user, _) = SeedAppointment(context, DateTime.Now, "VALID001");
+            var (_, user, _) = SeedAppointment(context, LocalClock.Now, "VALID001");
             var controller = CreateController(context, userId: user.Id, role: "Patient");
 
             var result = await controller.Join("VALID001");

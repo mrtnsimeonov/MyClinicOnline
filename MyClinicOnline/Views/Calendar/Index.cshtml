@@ -17,7 +17,7 @@
             {
                 id = x.Id,
                 time = x.StartTime.ToString("HH:mm"),
-                booked = x.IsBooked
+                booked = x.IsBooked || x.StartTime <= MyClinicOnline.Services.LocalClock.Now
             }).ToList()
         );
 
@@ -107,7 +107,7 @@
                         {
                             var date = new DateTime(monthStart.Year, monthStart.Month, day);
                             var key = date.ToString("yyyy-MM-dd");
-                            bool isPast = date.Date < DateTime.Today;
+                            bool isPast = date.Date < MyClinicOnline.Services.LocalClock.Today;
 
                             <div class="col">
                                 <button type="button"
@@ -142,7 +142,7 @@
                     <div class="mb-3">
                         <label class="form-label fw-semibold">Available hours</label>
                         <select id="hoursSelect" class="form-select" disabled></select>
-                        <div class="form-text">Booked hours appear in red and cannot be selected.</div>
+                        <div class="form-text">Booked and past hours appear in red and cannot be selected.</div>
                     </div>
 
                     <form asp-action="Book" method="post" id="bookingForm">

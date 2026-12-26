@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using MyClinicOnline.Data;
 using MyClinicOnline.Models;
 using MyClinicOnline.Services;
-using MyClinicOnline.Services; // Ensure you have the Email Service from previous steps
 
 namespace MyClinicOnline.Controllers
 {
@@ -18,7 +17,7 @@ namespace MyClinicOnline.Controllers
             _context = context;
             _emailService = emailService;
         }
-        public async Task<IActionResult> Search(string specialty)
+        public async Task<IActionResult> Search(string specialty, string? city)
         {
             if (string.IsNullOrWhiteSpace(specialty))
             {
@@ -26,11 +25,16 @@ namespace MyClinicOnline.Controllers
                 return View(new List<Models.Doctor>());
             }
 
+            specialty = specialty.Trim();
+            city = city?.Trim();
+
             var doctors = await _context.Doctors
+                .Include(d => d.City)
                 .Include(d => d.Specialties)
                 .ThenInclude(ds => ds.Specialty)
                 .Where(d => d.Specialties.Any(ds => ds.Specialty.Name.Contains(specialty)))
-                .Where(d => d.IsApproved)  // ← ADD THIS LINE
+                .Where(d => string.IsNullOrEmpty(city) || d.City!.Name.Contains(city))
+                .Where(d => d.IsApproved)
                 .ToListAsync();
 
             ViewBag.Specialty = specialty;
@@ -70,7 +74,10 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.Doctor)
                 .FirstOrDefaultAsync(a => a.TimeSlotId == slotId);
 
-            if (appointment != null)
+            if (appointment == null || !User.IsDoctorOf(appointment)) return NotFound();
+
+            // Cancelling deletes the notes and chat too, so past visits must stay
+            if (appointment.TimeSlot.StartTime > LocalClock.Now)
             {
                 var patientEmail = appointment.User.Email;
                 var doctorName = appointment.Doctor.FullName;

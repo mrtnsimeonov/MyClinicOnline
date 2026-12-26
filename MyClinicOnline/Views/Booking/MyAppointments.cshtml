@@ -154,7 +154,6 @@
                                     <form asp-action="CancelAppointment" method="post" class="w-100"
                                           onsubmit="return confirm('Are you sure you want to cancel this appointment?');">
                                         <input type="hidden" name="appointmentId" value="@app.AppointmentId" />
-                                        <input type="hidden" name="slotId" value="@app.SlotId" />
                                         <button type="submit" class="btn btn-outline-danger w-100 rounded-3 fw-bold py-2">
                                             Cancel Visit
                                         </button>

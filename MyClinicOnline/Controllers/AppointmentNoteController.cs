@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MyClinicOnline.Data;
 using MyClinicOnline.Models;
+using MyClinicOnline.Services;
 
 namespace MyClinicOnline.Controllers
 {
@@ -25,7 +26,7 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.TimeSlot)
                 .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (appointment == null) return NotFound();
+            if (appointment == null || !User.IsPatientOf(appointment)) return NotFound();
 
             // Check if note already exists
             var existing = await _context.AppointmentNotes
@@ -35,23 +36,22 @@ namespace MyClinicOnline.Controllers
             return View(existing ?? new AppointmentNote { AppointmentId = appointmentId });
         }
 
+        // Only the patient's own fields are accepted, so the form can never set a diagnosis.
         [HttpPost]
-        public async Task<IActionResult> Symptoms(AppointmentNote model)
+        public async Task<IActionResult> Symptoms(
+            int appointmentId, string? mainComplaint, string? symptoms,
+            string? symptomDuration, string? additionalPatientNotes)
         {
-            var existing = await _context.AppointmentNotes
-                .FirstOrDefaultAsync(n => n.AppointmentId == model.AppointmentId);
+            var appointment = await _context.Appointments
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (existing == null)
-            {
-                _context.AppointmentNotes.Add(model);
-            }
-            else
-            {
-                existing.MainComplaint = model.MainComplaint;
-                existing.Symptoms = model.Symptoms;
-                existing.SymptomDuration = model.SymptomDuration;
-                existing.AdditionalPatientNotes = model.AdditionalPatientNotes;
-            }
+            if (appointment == null || !User.IsPatientOf(appointment)) return NotFound();
+
+            var note = await GetOrCreateNote(appointmentId);
+            note.MainComplaint = mainComplaint;
+            note.Symptoms = symptoms;
+            note.SymptomDuration = symptomDuration;
+            note.AdditionalPatientNotes = additionalPatientNotes;
 
             await _context.SaveChangesAsync();
             return RedirectToAction("MyAppointments", "Booking");
@@ -80,7 +80,7 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.TimeSlot)
                 .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (appointment == null) return NotFound();
+            if (appointment == null || !User.IsPatientOf(appointment)) return NotFound();
 
             ViewBag.Appointment = appointment;
             return View(note);
@@ -96,7 +96,7 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.TimeSlot)
                 .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (appointment == null) return NotFound();
+            if (appointment == null || !User.IsDoctorOf(appointment)) return NotFound();
 
             var note = await _context.AppointmentNotes
                 .FirstOrDefaultAsync(n => n.AppointmentId == appointmentId)
@@ -106,29 +106,41 @@ namespace MyClinicOnline.Controllers
             return View(note);
         }
 
+        // Only the doctor's own fields are accepted, so the patient's symptoms stay unchanged.
         [HttpPost]
         [Authorize(Roles = "Doctor")]
-        public async Task<IActionResult> DoctorNotes(AppointmentNote model)
+        public async Task<IActionResult> DoctorNotes(
+            int appointmentId, string? diagnosis, string? prescription,
+            string? doctorNotes, string? nextSteps)
         {
-            var existing = await _context.AppointmentNotes
-                .FirstOrDefaultAsync(n => n.AppointmentId == model.AppointmentId);
+            var appointment = await _context.Appointments
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (existing == null)
-            {
-                model.DoctorNotesAddedAt = DateTime.Now;
-                _context.AppointmentNotes.Add(model);
-            }
-            else
-            {
-                existing.Diagnosis = model.Diagnosis;
-                existing.Prescription = model.Prescription;
-                existing.DoctorNotes = model.DoctorNotes;
-                existing.NextSteps = model.NextSteps;
-                existing.DoctorNotesAddedAt = DateTime.Now;
-            }
+            if (appointment == null || !User.IsDoctorOf(appointment)) return NotFound();
+
+            var note = await GetOrCreateNote(appointmentId);
+            note.Diagnosis = diagnosis;
+            note.Prescription = prescription;
+            note.DoctorNotes = doctorNotes;
+            note.NextSteps = nextSteps;
+            note.DoctorNotesAddedAt = LocalClock.Now;
 
             await _context.SaveChangesAsync();
             return RedirectToAction("MyTimeSlots", "Doctor");
+        }
+
+        private async Task<AppointmentNote> GetOrCreateNote(int appointmentId)
+        {
+            var note = await _context.AppointmentNotes
+                .FirstOrDefaultAsync(n => n.AppointmentId == appointmentId);
+
+            if (note == null)
+            {
+                note = new AppointmentNote { AppointmentId = appointmentId };
+                _context.AppointmentNotes.Add(note);
+            }
+
+            return note;
         }
     }
 }

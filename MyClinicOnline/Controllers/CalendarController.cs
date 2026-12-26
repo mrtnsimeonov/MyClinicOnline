@@ -25,7 +25,7 @@ namespace MyClinicOnline.Controllers
                 .Include(d => d.City)
                 .FirstOrDefault(d => d.Id == doctorId);
 
-            if (doctor == null) return NotFound();
+            if (doctor == null || !doctor.IsApproved) return NotFound();
 
             var today = LocalClock.Today;
             var start = new DateTime(today.Year, today.Month, 1);
@@ -74,11 +74,24 @@ namespace MyClinicOnline.Controllers
                 .Include(s => s.Doctor)
                 .FirstOrDefaultAsync(s => s.Id == slotId);
 
-            if (slot == null) return NotFound();
+            if (slot == null || slot.Doctor == null || !slot.Doctor.IsApproved) return NotFound();
+
+            // Doctor ids and patient ids overlap, so a doctor would book as an unrelated patient
+            if (User.IsInRole("Doctor"))
+            {
+                TempData["Error"] = "Only patients can book an appointment.";
+                return RedirectToAction("Index", new { doctorId = slot.DoctorId });
+            }
 
             if (slot.IsBooked)
             {
                 TempData["Error"] = "This hour is already booked.";
+                return RedirectToAction("Index", new { doctorId = slot.DoctorId });
+            }
+
+            if (slot.StartTime <= LocalClock.Now)
+            {
+                TempData["Error"] = "This hour has already passed.";
                 return RedirectToAction("Index", new { doctorId = slot.DoctorId });
             }
 

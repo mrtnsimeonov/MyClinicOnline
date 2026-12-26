@@ -1,6 +1,6 @@
 namespace MyClinicOnline.Services
 {
-    internal static class LocalClock
+    public static class LocalClock
     {
         private static readonly TimeZoneInfo _zone = TimeZoneInfo.FindSystemTimeZoneById(
             OperatingSystem.IsWindows() ? "FLE Standard Time" : "Europe/Sofia");

@@ -4,7 +4,6 @@ using Microsoft.EntityFrameworkCore;
 using MyClinicOnline.Data;
 using MyClinicOnline.Models;
 using MyClinicOnline.Services;
-using MyClinicOnline.Services; // Ensure you have the Email Service from previous steps
 
 namespace MyClinicOnline.Controllers
 {
@@ -70,7 +69,10 @@ namespace MyClinicOnline.Controllers
                 .Include(a => a.Doctor)
                 .FirstOrDefaultAsync(a => a.TimeSlotId == slotId);
 
-            if (appointment != null)
+            if (appointment == null || !User.IsDoctorOf(appointment)) return NotFound();
+
+            // Cancelling deletes the notes and chat too, so past visits must stay
+            if (appointment.TimeSlot.StartTime > LocalClock.Now)
             {
                 var patientEmail = appointment.User.Email;
                 var doctorName = appointment.Doctor.FullName;

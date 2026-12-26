@@ -41,7 +41,7 @@
                         <td class="align-middle fw-medium px-4">@s.Name</td>
                         <td class="align-middle">
                             <form asp-action="DeleteSpecialty" method="post"
-                                  onsubmit="return confirm('Delete @s.Name?')">
+                                  data-confirm="Delete @s.Name?" onsubmit="return confirm(this.dataset.confirm)">
                                 <input type="hidden" name="specialtyId" value="@s.Id" />
                                 <button class="btn btn-sm btn-outline-danger rounded-3">
                                     <i class="bi bi-trash"></i>

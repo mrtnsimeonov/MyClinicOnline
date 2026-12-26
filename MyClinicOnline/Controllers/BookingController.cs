@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using MyClinicOnline.Data;
 using MyClinicOnline.Models;
@@ -10,12 +11,10 @@ namespace MyClinicOnline.Controllers
     public class BookingController : Controller
     {
         private readonly MyClinicOnlineContext _context;
-        private readonly IEmailService _emailService;
 
-        public BookingController(MyClinicOnlineContext context, IEmailService emailService)
+        public BookingController(MyClinicOnlineContext context)
         {
             _context = context;
-            _emailService = emailService;
         }
 
         public async Task<IActionResult> Index()
@@ -49,77 +48,14 @@ namespace MyClinicOnline.Controllers
             return View(doctors);
         }
 
-        [HttpGet]
-        public async Task<IActionResult> DoctorSlots(int id)
-        {
-            var doctor = await _context.Doctors
-                .Include(d => d.TimeSlots)
-                .FirstOrDefaultAsync(d => d.Id == id);
-
-            if (doctor == null) return NotFound();
-
-            return View(doctor);
-        }
-
-        [HttpPost]
-        public async Task<IActionResult> FinalizeBooking(int slotId)
-        {
-            try
-            {
-                if (!User.Identity.IsAuthenticated)
-                    return Json(new { success = false, message = "Моля, влезте в профила си." });
-
-                var userIdClaim = User.FindFirst("UserId")?.Value;
-                if (userIdClaim == null)
-                    return Json(new { success = false, message = "Моля, влезте в профила си." });
-                int patientId = int.Parse(userIdClaim);
-
-                var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == patientId);
-                var slot = await _context.TimeSlots.Include(s => s.Doctor).FirstOrDefaultAsync(s => s.Id == slotId);
-
-                if (slot == null || slot.IsBooked)
-                    return Json(new { success = false, message = "Часът вече е зает." });
-
-                // Save Appointment
-                var appointment = new Appointment
-                {
-                    DoctorId = slot.DoctorId,
-                    UserId = user.Id,
-                    TimeSlotId = slot.Id,
-                    Status = AppointmentStatus.Confirmed
-                };
-
-                slot.IsBooked = true;
-                _context.Appointments.Add(appointment);
-                await _context.SaveChangesAsync();
-
-                // SEND EMAIL
-                await _emailService.SendEmailAsync(user.Email, "Записан час", $"Успешно записахте час при Д-р {slot.Doctor.FullName}.");
-
-                if (slot.Doctor?.Email != null)
-                {
-                    await _emailService.SendEmailAsync(
-                        slot.Doctor.Email,
-                        "Нов записан час",
-                        $"Д-р {slot.Doctor.FullName},\n\n" +
-                        $"Имате нов записан час с {user.FirstName} {user.LastName} " +
-                        $"за {slot.StartTime:dd.MM.yyyy} в {slot.StartTime:HH:mm} ч.");
-                }
-
-                // Return SUCCESS to the JavaScript
-                return Json(new { success = true });
-            }
-            catch (Exception ex)
-            {
-                return Json(new { success = false, message = ex.Message });
-            }
-        }
         // 1. Show Appointments
         public async Task<IActionResult> MyAppointments()
         {
-            var userIdClaim = User.FindFirst("UserId")?.Value;
-            if (userIdClaim == null) return RedirectToAction("Login", "Account");
-            int patientId = int.Parse(userIdClaim);
+            // Doctor ids and patient ids overlap, so a doctor must never reach the patient query
+            if (User.IsInRole("Doctor")) return RedirectToAction("MyTimeSlots", "Doctor");
+
+            var patientId = User.GetUserId();
+            if (patientId == null) return RedirectToAction("Login", "Account");
 
             var appointments = await _context.Appointments
                 .Include(a => a.Doctor)
@@ -142,16 +78,21 @@ namespace MyClinicOnline.Controllers
         }
 
         // 2. Cancel Appointment
+        [Authorize]
         [HttpPost]
-        public async Task<IActionResult> CancelAppointment(int appointmentId, int slotId)
+        public async Task<IActionResult> CancelAppointment(int appointmentId)
         {
-            var appointment = await _context.Appointments.FindAsync(appointmentId);
-            var slot = await _context.TimeSlots.FindAsync(slotId);
+            var appointment = await _context.Appointments
+                .Include(a => a.TimeSlot)
+                .FirstOrDefaultAsync(a => a.Id == appointmentId);
 
-            if (appointment != null && slot != null)
+            if (appointment == null || !User.IsPatientOf(appointment)) return NotFound();
+
+            // Cancelling deletes the notes and chat too, so past visits must stay
+            if (appointment.TimeSlot.StartTime > LocalClock.Now)
             {
+                appointment.TimeSlot.IsBooked = false; // Make the hour available again!
                 _context.Appointments.Remove(appointment);
-                slot.IsBooked = false; // Make the hour available again!
                 await _context.SaveChangesAsync();
             }
 

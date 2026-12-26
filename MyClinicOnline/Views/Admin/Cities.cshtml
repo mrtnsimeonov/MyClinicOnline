@@ -39,7 +39,7 @@
                         <td class="align-middle fw-medium px-4">@c.Name</td>
                         <td class="align-middle">
                             <form asp-action="DeleteCity" method="post"
-                                  onsubmit="return confirm('Delete @c.Name?')">
+                                  data-confirm="Delete @c.Name?" onsubmit="return confirm(this.dataset.confirm)">
                                 <input type="hidden" name="cityId" value="@c.Id" />
                                 <button class="btn btn-sm btn-outline-danger rounded-3">
                                     <i class="bi bi-trash"></i>
